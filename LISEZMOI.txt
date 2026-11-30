@@ -1,0 +1,10 @@
+Essai : commandes vocales hors ligne (Vosk) — pour la tablette Android
+
+1. Sur github.com, crée un nouveau dépôt PUBLIC nommé  essai-voix  (bouton + › New repository).
+2. Dans ce dépôt : Add file › Upload files, glisse les 5 fichiers (index.html, sw.js, vosk.js, fr.part0, fr.part1), puis Commit changes.
+3. Settings › Pages › Branch : main / (root) › Save. Attends 1 à 2 minutes.
+4. Sur la tablette, ouvre dans Chrome :  https://averniqu.github.io/essai-voix/
+5. Appuie sur « 1. Charger le modèle », puis « 2. 🎤 Écouter » (autorise le micro), et dis les mots affichés.
+6. Hors ligne : une fois le modèle chargé une première fois, passe en mode avion, recharge la page et refais 1 puis 2.
+
+Modèle : vosk-model-small-fr-pguyot-0.3 (licence CC BY-NC-SA 4.0, usage personnel non commercial). Bibliothèque : vosk-browser 0.0.8.

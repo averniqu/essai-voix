@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Essai voix hors ligne</title>
+<style>
+:root{--bg:#111;--fg:#f2f2f2;--mut:#9aa;--acc:#3b82f6;--ok:#22c55e;--bad:#ef4444}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px system-ui,-apple-system,Roboto,sans-serif;padding:16px;max-width:760px;margin:auto}
+h1{font-size:22px;margin:4px 0 8px}p{color:var(--mut);margin:6px 0}
+button{font:600 17px system-ui;padding:12px 18px;border-radius:10px;border:1px solid #444;background:#222;color:var(--fg);margin:6px 6px 6px 0}
+button:disabled{opacity:.4}#mic.on{background:var(--bad);border-color:var(--bad)}
+#st{margin:10px 0;font-weight:600}#big{font:800 44px system-ui;text-align:center;min-height:60px;margin:14px 0;color:var(--ok)}
+#part{color:var(--mut);text-align:center;min-height:22px}
+.grid{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}.w{padding:6px 10px;border:1px solid #333;border-radius:8px;font-size:15px}.w b{color:var(--ok);margin-left:4px}
+.w.hit{background:#14532d}
+#log{font:13px ui-monospace,monospace;color:var(--mut);white-space:pre-wrap;max-height:220px;overflow:auto;border-top:1px solid #333;margin-top:10px;padding-top:8px}
+</style></head><body>
+<h1>Essai : commandes vocales hors ligne</h1>
+<p>Reconnaissance sur la tablette (Vosk, modèle français léger), sans Internet une fois le modèle chargé. Seuls les mots des boutons du Concert sont écoutés.</p>
+<button id="load">1. Charger le modèle (46 Mo)</button><button id="mic" disabled>2. 🎤 Écouter</button>
+<div id="st">—</div>
+<div id="big"></div><div id="part"></div>
+<div class="grid" id="words"></div>
+<p>Pour tester hors ligne : après un premier chargement réussi, passe en mode avion, recharge la page et refais 1 puis 2.</p>
+<div id="log"></div>
+<script src="vosk.js"></script>
+<script>
+const WORDS=['liste','clic','métronome','déroulant','séquence','page','compact','complet','jour','nuit','atelier','quitter'];
+const $=s=>document.querySelector(s);const cnt={};
+$('#words').innerHTML=WORDS.map(w=>`<span class="w" id="w-${w}">${w}<b>0</b></span>`).join('');
+const log=t=>{const l=$('#log');l.textContent=new Date().toLocaleTimeString()+'  '+t+'\n'+l.textContent;};
+const st=t=>{$('#st').textContent=t;};
+let model=null,rec=null,ctx=null,stream=null,node=null,on=false,t0=0;
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').then(()=>log('Copie hors ligne activée')).catch(e=>log('Copie hors ligne impossible : '+e.message));
+async function getPart(u,i,tot){const r=await fetch(u);if(!r.ok)throw new Error(u+' : '+r.status);const R=r.body.getReader();const ch=[];let n=0;
+  for(;;){const {done,value}=await R.read();if(done)break;ch.push(value);n+=value.length;tot.n[i]=n;st(`Chargement du modèle… ${Math.round((tot.n[0]+tot.n[1])/1e6)} / 46 Mo`);}return new Blob(ch);}
+$('#load').onclick=async()=>{$('#load').disabled=true;const T=performance.now();try{
+    const tot={n:[0,0]};const parts=await Promise.all(['fr.part0','fr.part1'].map((u,i)=>getPart(u,i,tot)));
+    const url=URL.createObjectURL(new Blob(parts,{type:'application/gzip'}));st('Préparation du modèle…');
+    model=await Vosk.createModel(url);model.setLogLevel(-1);
+    const s=((performance.now()-T)/1000).toFixed(1);st(`Modèle prêt (${s} s). Appuie sur 🎤 Écouter.`);log('Modèle prêt en '+s+' s');$('#mic').disabled=false;}
+  catch(e){st('Échec : '+e.message);log('Erreur : '+e.message);$('#load').disabled=false;}};
+function hit(text){const w=text.trim().split(/\s+/).filter(x=>WORDS.includes(x));if(!w.length)return;const last=w[w.length-1];
+  cnt[last]=(cnt[last]||0)+1;const el=$('#w-'+last);el.querySelector('b').textContent=cnt[last];el.classList.add('hit');setTimeout(()=>el.classList.remove('hit'),600);
+  $('#big').textContent='✓ '+last;log('reconnu : « '+text+' »'+(t0?' ('+Math.round(performance.now()-t0)+' ms après le début de la parole)':''));t0=0;}
+$('#mic').onclick=async()=>{if(on){stop();return;}try{
+    stream=await navigator.mediaDevices.getUserMedia({video:false,audio:{echoCancellation:true,noiseSuppression:true,channelCount:1}});
+    ctx=new AudioContext();rec=new model.KaldiRecognizer(ctx.sampleRate,JSON.stringify([...WORDS,'[unk]']));
+    rec.on('result',m=>{const t=(m.result&&m.result.text)||'';if(t&&t!=='[unk]')hit(t);$('#part').textContent='';});
+    rec.on('partialresult',m=>{const p=(m.result&&m.result.partial)||'';if(p&&!t0)t0=performance.now();$('#part').textContent=p;});
+    node=ctx.createScriptProcessor(4096,1,1);node.onaudioprocess=e=>{try{rec.acceptWaveform(e.inputBuffer);}catch(err){}};
+    const src=ctx.createMediaStreamSource(stream);src.connect(node);node.connect(ctx.destination);
+    on=true;$('#mic').classList.add('on');$('#mic').textContent='■ Arrêter';st('J’écoute : dis un des mots ci-dessous.');log('Écoute ('+ctx.sampleRate+' Hz)');}
+  catch(e){st('Micro : '+e.message);log('Micro refusé ou indisponible : '+e.message);}};
+function stop(){on=false;try{node.disconnect();}catch(e){}try{stream.getTracks().forEach(t=>t.stop());}catch(e){}try{rec.remove();}catch(e){}try{ctx.close();}catch(e){}
+  $('#mic').classList.remove('on');$('#mic').textContent='2. 🎤 Écouter';st('Écoute arrêtée.');}
+</script></body></html>
